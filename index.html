@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Simple Calculator</title>
+  <style>
+    :root{
+      --bg:#0f172a;      /* slate-900 */
+      --panel:#111827;   /* gray-900 */
+      --key:#1f2937;     /* gray-800 */
+      --key-accent:#2563eb; /* blue-600 */
+      --key-danger:#ef4444; /* red-500 */
+      --text:#e5e7eb;    /* gray-200 */
+      --muted:#9ca3af;   /* gray-400 */
+    }
+
+    *{ box-sizing:border-box; }
+    body{
+      margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,Inter,sans-serif;
+      background: radial-gradient(1200px 600px at 70% -10%, #1e293b 10%, transparent 60%) , var(--bg);
+      color:var(--text);
+      min-height:100svh; display:grid; place-items:center; padding:24px;
+    }
+
+    .calc{
+      width:min(360px, 92vw);
+      background:linear-gradient(180deg, #0b1220, var(--panel));
+      border:1px solid #1f2937; border-radius:20px; overflow:hidden;
+      box-shadow:0 20px 40px rgba(0,0,0,.45), inset 0 1px 0 rgba(255,255,255,.05);
+    }
+
+    .screen{
+      min-height:110px; padding:16px 18px; display:flex; flex-direction:column; justify-content:flex-end; gap:4px;
+      background:linear-gradient(180deg,#0a0f1a,#0d1524);
+    }
+    .expr{ font-size:14px; color:var(--muted); min-height:18px; word-break:break-all; }
+    .result{ font-size:40px; line-height:1.15; text-align:right; word-break:break-all; }
+
+    .keys{ display:grid; gap:10px; padding:14px; background:#0b1220; grid-template-columns:repeat(4,1fr); }
+
+    button{
+      appearance:none; border:none; border-radius:14px; padding:16px; font-size:18px; font-weight:600;
+      background:var(--key); color:var(--text); cursor:pointer; box-shadow: inset 0 -2px 0 rgba(255,255,255,.03);
+      transition:transform .06s ease, filter .06s ease, background .2s ease;
+    }
+    button:active{ transform:translateY(1px); filter:brightness(.95); }
+    button:focus-visible{ outline:2px solid #60a5fa; outline-offset:2px; }
+
+    .span-2{ grid-column: span 2; }
+    .op{ background:#162033; }
+    .accent{ background:var(--key-accent); }
+    .danger{ background:var(--key-danger); }
+
+    footer{ margin-top:14px; text-align:center; color:var(--muted); font-size:12px; }
+    a{ color:#93c5fd; text-decoration:none; }
+  </style>
+</head>
+<body>
+  <main class="calc" role="application" aria-label="Simple Calculator">
+    <section class="screen" aria-live="polite">
+      <div class="expr" id="expr" aria-label="Expression"></div>
+      <div class="result" id="display" aria-label="Result">0</div>
+    </section>
+
+    <section class="keys" aria-label="Calculator keys">
+      <button class="danger" data-action="clear" aria-label="All clear">AC</button>
+      <button data-action="del" aria-label="Delete last">DEL</button>
+      <button data-action="sign" aria-label="Toggle sign">±</button>
+      <button class="op" data-op="/" aria-label="Divide">÷</button>
+
+      <button data-num>7</button>
+      <button data-num>8</button>
+      <button data-num>9</button>
+      <button class="op" data-op="*" aria-label="Multiply">×</button>
+
+      <button data-num>4</button>
+      <button data-num>5</button>
+      <button data-num>6</button>
+      <button class="op" data-op="-" aria-label="Subtract">−</button>
+
+      <button data-num>1</button>
+      <button data-num>2</button>
+      <button data-num>3</button>
+      <button class="op" data-op="+" aria-label="Add">+</button>
+
+      <button class="span-2" data-num>0</button>
+      <button data-dot>.</button>
+      <button class="accent" data-action="equals" aria-label="Equals">=</button>
+    </section>
+  </main>
+
+  <footer>Keyboard: 0–9, + − × ÷, Enter, Backspace, C</footer>
+
+  <script>
+    // Simple stateful calculator (no eval), supports chaining operations.
+    const display = document.getElementById('display');
+    const exprEl = document.getElementById('expr');
+
+    let a = null;       // first operand
+    let op = null;      // operator symbol '+', '-', '*', '/'
+    let b = null;       // second operand (as string while typing)
+    let typing = false; // whether user is typing current number
+
+    const format = (n) => {
+      if (n === null || n === undefined || isNaN(n)) return '0';
+      // Avoid long floating errors, clamp length
+      const s = Number(n).toPrecision(12);
+      let out = String(parseFloat(s));
+      if (out.length > 16) {
+        // Use exponential for very large values
+        out = Number(out).toExponential(8).replace('+','');
+      }
+      return out;
+    };
+
+    function updateExpr() {
+      const left = a !== null ? format(a) : '';
+      const right = (typing && b !== null) ? b : (b !== null ? format(Number(b)) : '');
+      exprEl.textContent = `${left} ${op ?? ''} ${typing && op && !right ? '' : right}`.trim();
+    }
+
+    function setDisplay(val){ display.textContent = val; }
+
+    function inputDigit(d){
+      if (!typing){ b = '';
+        // If starting new entry after equals with no operator, reset a too
+        if (op === null && a !== null) { a = null; exprEl.textContent = ''; }
+      }
+      typing = true;
+      // Prevent leading zeros unless after a decimal point
+      if (d === '0' && b === '0') return;
+      if (b === '0' && d !== '.') b = '';
+      b += d;
+      setDisplay(b);
+      updateExpr();
+    }
+
+    function inputDot(){
+      if (!typing){ b = '0'; typing = true; }
+      if (String(b).includes('.')) return;
+      b = (b || '0') + '.';
+      setDisplay(b);
+      updateExpr();
+    }
+
+    function toggleSign(){
+      if (typing){
+        if (!b || b === '0') return;
+        b = String(b).startsWith('-') ? b.slice(1) : '-' + b;
+        setDisplay(b);
+      } else if (a !== null){ a = -a; setDisplay(format(a)); }
+      updateExpr();
+    }
+
+    function setOperator(nextOp){
+      if (typing){
+        // Finish typing second number
+        if (b !== null){
+          if (a === null){ a = Number(b); }
+          else if (op){ a = compute(a, op, Number(b)); }
+        }
+        typing = false; b = null;
+      }
+      op = nextOp;
+      setDisplay(format(a ?? 0));
+      updateExpr();
+    }
+
+    function compute(x, operator, y){
+      let res = 0;
+      switch(operator){
+        case '+': res = x + y; break;
+        case '-': res = x - y; break;
+        case '*': res = x * y; break;
+        case '/': res = y === 0 ? NaN : x / y; break;
+      }
+      // Round to reduce floating noise
+      return Math.round(res * 1e12) / 1e12;
+    }
+
+    function equals(){
+      if (op === null){
+        if (typing && b !== null){ setDisplay(b); }
+        return;
+      }
+      const y = (typing && b !== null) ? Number(b) : (b !== null ? Number(b) : a ?? 0);
+      const x = a ?? 0;
+      const result = compute(x, op, y);
+      exprEl.textContent = `${format(x)} ${op} ${format(y)} =`;
+      setDisplay(isNaN(result) ? 'Error' : format(result));
+      // Prepare for next calculation
+      a = isNaN(result) ? null : result;
+      b = null; op = null; typing = false;
+    }
+
+    function clearAll(){ a = null; b = null; op = null; typing = false; setDisplay('0'); exprEl.textContent=''; }
+    function del(){
+      if (typing && b){ b = b.slice(0,-1); if (b === '' || b === '-') b = '0'; setDisplay(b); updateExpr(); }
+    }
+
+    // Click handlers
+    document.querySelectorAll('[data-num]').forEach(btn => {
+      btn.addEventListener('click', () => inputDigit(btn.textContent.trim()));
+    });
+    document.querySelector('[data-dot]').addEventListener('click', inputDot);
+    document.querySelectorAll('.op').forEach(btn => btn.addEventListener('click', () => setOperator(btn.dataset.op)));
+    document.querySelector('[data-action="equals"]').addEventListener('click', equals);
+    document.querySelector('[data-action="clear"]').addEventListener('click', clearAll);
+    document.querySelector('[data-action="del"]').addEventListener('click', del);
+    document.querySelector('[data-action="sign"]').addEventListener('click', toggleSign);
+
+    // Keyboard support
+    window.addEventListener('keydown', (e) => {
+      const k = e.key;
+      if (/^[0-9]$/.test(k)) { inputDigit(k); return; }
+      if (k === '.') { inputDot(); return; }
+      if (k === '+' || k === '-' || k === '*' || k === '/') { setOperator(k); return; }
+      if (k === 'Enter' || k === '=') { equals(); return; }
+      if (k === 'Backspace') { del(); return; }
+      if (k.toLowerCase() === 'c') { clearAll(); return; }
+    });
+  </script>
+</body>
+</html>
